@@ -1,0 +1,110 @@
+# =============================================================================
+#  CRYPTO ALERT SERVICE — Configuration centralisée
+#  Tous les secrets sensibles doivent être injectés via variables d'environnement
+# =============================================================================
+
+spring:
+  application:
+    name: crypto-alert-service
+
+  # ── Redis ──────────────────────────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # password: ${REDIS_PASSWORD:}   # Décommenter si Redis est sécurisé
+
+  # ── Jackson ───────────────────────────────────────────────────────────────
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+# =============================================================================
+#  SERVEUR
+# =============================================================================
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never          # Ne jamais exposer les messages d'erreur bruts
+    include-stacktrace: never
+
+# =============================================================================
+#  ACTUATOR (Health, Metrics)
+# =============================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# =============================================================================
+#  APPLICATION — Paramètres métier
+# =============================================================================
+app:
+
+  # ── CoinGecko ──────────────────────────────────────────────────────────────
+  coingecko:
+    base-url: https://api.coingecko.com/api/v3
+    api-key: ${COINGECKO_API_KEY:}          # Laisser vide pour le plan gratuit
+
+  # ── Alpha Vantage ─────────────────────────────────────────────────────────
+  alphavantage:
+    base-url: https://www.alphavantage.co
+    api-key: ${ALPHAVANTAGE_API_KEY:R09OC3UY9YRROF5Q}   # Clé "demo" valide pour tests
+
+  # ── Telegram ──────────────────────────────────────────────────────────────
+  telegram:
+    base-url: https://api.telegram.org
+    bot-token: ${TELEGRAM_BOT_TOKEN:8800421093:AAHss0FU301eSNglAmfG9sebY4DsRMPlMRg}  # Token BotFather obligatoire
+
+  # ── Cache Redis ────────────────────────────────────────────────────────────
+  cache:
+    default-ttl-seconds: 60          # TTL général des objets en cache
+    price-ttl-seconds: 60            # TTL spécifique pour les prix (1 minute)
+
+  # ── Alertes ────────────────────────────────────────────────────────────────
+  alert:
+    polling-interval-ms: 60000       # Intervalle de vérification (1 minute)
+    cooldown-minutes: 60             # Délai anti-spam entre deux alertes identiques
+
+# =============================================================================
+#  RESILIENCE4J — Rate Limiting & Circuit Breaker
+# =============================================================================
+resilience4j:
+  ratelimiter:
+    instances:
+      coinGecko:
+        limit-for-period: 28              # CoinGecko démo : 30 req/min (marge de sécurité)
+        limit-refresh-period: 60s
+        timeout-duration: 5s
+      alphaVantage:
+        limit-for-period: 4               # Alpha Vantage gratuit : 5 req/min
+        limit-refresh-period: 60s
+        timeout-duration: 5s
+
+  circuitbreaker:
+    instances:
+      coinGecko:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+      alphaVantage:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+
+# =============================================================================
+#  LOGGING
+# =============================================================================
+logging:
+  level:
+    com.example.cryptoalert: INFO
+    org.springframework.web.client: DEBUG   # Voir les appels REST sortants
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

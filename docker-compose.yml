@@ -1,0 +1,60 @@
+# =============================================================================
+#  Docker Compose — Infrastructure locale de développement
+#  Lance : Redis + l'application Spring Boot
+#
+#  Usage :
+#    docker-compose up -d          → démarrer tout
+#    docker-compose logs -f app    → suivre les logs de l'app
+#    docker-compose down -v        → arrêter et supprimer les volumes
+# =============================================================================
+
+services:
+
+  # ── Redis ──────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: crypto-alert-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Application Spring Boot ────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crypto-alert-app
+    ports:
+      - "8080:8080"
+    environment:
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      # API Keys (remplacer par vos vraies clés ou utiliser un fichier .env)
+      - COINGECKO_API_KEY=${COINGECKO_API_KEY:-}
+      - ALPHAVANTAGE_API_KEY=${ALPHAVANTAGE_API_KEY:-R09OC3UY9YRROF5Q}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-AAHss0FU301eSNglAmfG9sebY4DsRMPlMRg}
+      # Tuning JVM
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+    driver: local
